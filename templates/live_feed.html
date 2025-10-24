@@ -1,0 +1,271 @@
+{% extends "base.html" %}
+
+{% block title %}Live Feed - Polyp Diagnosis System{% endblock %}
+
+{% block content %}
+<div class="live-feed-container">
+    <div class="live-feed-header">
+        <h1><i class="fas fa-video"></i> Real-time Polyp Detection</h1>
+        <p>Live camera feed with real-time polyp segmentation</p>
+    </div>
+
+    <div class="live-feed-content">
+        <div class="video-section">
+            <div class="video-card">
+                <h3><i class="fas fa-camera"></i> Live Camera Feed</h3>
+                <div class="video-container">
+                    <video id="videoElement" autoplay playsinline></video>
+                    <canvas id="canvasElement" style="display: none;"></canvas>
+                </div>
+                <div class="video-controls">
+                    <button id="startBtn" class="btn btn-success">
+                        <i class="fas fa-play"></i> Start Camera
+                    </button>
+                    <button id="stopBtn" class="btn btn-danger" style="display: none;">
+                        <i class="fas fa-stop"></i> Stop Camera
+                    </button>
+                    <button id="processBtn" class="btn btn-primary" style="display: none;">
+                        <i class="fas fa-bolt"></i> Start Processing
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="stats-section">
+            <div class="stats-card">
+                <h3><i class="fas fa-chart-bar"></i> Detection Statistics</h3>
+                <div class="stats-content">
+                    <div class="stat-item">
+                        <label>Confidence:</label>
+                        <span id="confidenceValue">0.0%</span>
+                    </div>
+                    <div class="stat-item">
+                        <label>Polyps Detected:</label>
+                        <span id="polypCount">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <label>Status:</label>
+                        <span id="statusValue">Ready</span>
+                    </div>
+                    <div class="stat-item">
+                        <label>FPS:</label>
+                        <span id="fpsValue">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="results-card">
+                <h3><i class="fas fa-image"></i> Processed Frame</h3>
+                <div class="results-image">
+                    <img id="processedImage" src="" alt="Processed Frame" style="display: none;">
+                    <div class="placeholder-message" id="placeholderMessage">
+                        <i class="fas fa-video-slash"></i>
+                        <p>Start camera and processing to see real-time detection</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let mediaStream = null;
+let isProcessing = false;
+let frameCount = 0;
+let lastFpsUpdate = 0;
+let fps = 0;
+
+async function startCamera() {
+    try {
+        const constraints = {
+            video: {
+                width: { ideal: 640 },
+                height: { ideal: 480 },
+                facingMode: 'environment'
+            }
+        };
+        
+        mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+        const videoElement = document.getElementById('videoElement');
+        videoElement.srcObject = mediaStream;
+        
+        document.getElementById('startBtn').style.display = 'none';
+        document.getElementById('stopBtn').style.display = 'inline-block';
+        document.getElementById('processBtn').style.display = 'inline-block';
+        
+        updateStatus('Camera started - Ready to process');
+        
+    } catch (error) {
+        console.error('Error starting camera:', error);
+        updateStatus('Error starting camera: ' + error.message);
+    }
+}
+
+function stopCamera() {
+    if (mediaStream) {
+        mediaStream.getTracks().forEach(track => track.stop());
+        mediaStream = null;
+    }
+    
+    const videoElement = document.getElementById('videoElement');
+    videoElement.srcObject = null;
+    
+    document.getElementById('startBtn').style.display = 'inline-block';
+    document.getElementById('stopBtn').style.display = 'none';
+    document.getElementById('processBtn').style.display = 'none';
+    
+    updateStatus('Camera stopped');
+    stopProcessing();
+}
+
+function startProcessing() {
+    if (!mediaStream) {
+        alert('Please start camera first');
+        return;
+    }
+    
+    isProcessing = true;
+    document.getElementById('processBtn').style.display = 'none';
+    document.getElementById('placeholderMessage').style.display = 'none';
+    updateStatus('Processing frames...');
+    processVideoFrame();
+}
+
+function stopProcessing() {
+    isProcessing = false;
+    document.getElementById('processBtn').style.display = 'inline-block';
+    updateStatus('Processing stopped');
+}
+
+async function processVideoFrame() {
+    if (!isProcessing || !mediaStream) return;
+    
+    const videoElement = document.getElementById('videoElement');
+    const canvasElement = document.getElementById('canvasElement');
+    const context = canvasElement.getContext('2d');
+    
+    // Set canvas dimensions to match video
+    canvasElement.width = videoElement.videoWidth || 640;
+    canvasElement.height = videoElement.videoHeight || 480;
+    
+    // Draw current video frame to canvas
+    context.drawImage(videoElement, 0, 0, canvasElement.width, canvasElement.height);
+    
+    // Convert canvas to base64
+    const imageData = canvasElement.toDataURL('image/jpeg', 0.8);
+    
+    try {
+        // Send to server for processing
+        const response = await fetch('/api/process_frame', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ image_data: imageData })
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            displayProcessedFrame(result);
+        } else {
+            console.error('Processing error:', result.error);
+        }
+    } catch (error) {
+        console.error('Error sending frame:', error);
+    }
+    
+    // Update FPS
+    frameCount++;
+    const now = performance.now();
+    if (now - lastFpsUpdate >= 1000) {
+        fps = frameCount;
+        frameCount = 0;
+        lastFpsUpdate = now;
+        document.getElementById('fpsValue').textContent = fps;
+    }
+    
+    // Continue processing
+    if (isProcessing) {
+        setTimeout(() => processVideoFrame(), 100); // ~10 FPS
+    }
+}
+
+function displayProcessedFrame(data) {
+    const processedImage = document.getElementById('processedImage');
+    const confidenceValue = document.getElementById('confidenceValue');
+    const polypCount = document.getElementById('polypCount');
+    
+    processedImage.src = data.result_image;
+    processedImage.style.display = 'block';
+    confidenceValue.textContent = (data.confidence * 100).toFixed(1) + '%';
+    polypCount.textContent = data.polyp_count;
+}
+
+function updateStatus(message) {
+    const statusElement = document.getElementById('statusValue');
+    if (statusElement) {
+        statusElement.textContent = message;
+    }
+}
+
+// Event listeners
+document.getElementById('startBtn').addEventListener('click', startCamera);
+document.getElementById('stopBtn').addEventListener('click', stopCamera);
+document.getElementById('processBtn').addEventListener('click', startProcessing);
+
+// Initialize
+updateStatus('Ready to start');
+</script>
+
+<style>
+.video-container {
+    position: relative;
+    background: #000;
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 15px;
+}
+
+#videoElement {
+    width: 100%;
+    height: 400px;
+    object-fit: cover;
+}
+
+.results-image img {
+    width: 100%;
+    border-radius: 10px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+}
+
+.video-controls {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.stat-item {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid #eee;
+}
+
+.stat-item:last-child {
+    border-bottom: none;
+}
+
+.placeholder-message {
+    text-align: center;
+    padding: 40px 20px;
+    color: #666;
+}
+
+.placeholder-message i {
+    font-size: 3em;
+    margin-bottom: 15px;
+    color: #ddd;
+}
+</style>
+{% endblock %}

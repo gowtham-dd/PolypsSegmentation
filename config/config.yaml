@@ -1,0 +1,39 @@
+artifacts_root: artifacts
+
+
+data_ingestion:
+  root_dir: artifacts/data_ingestion
+  source_URL: https://github.com/gowtham-dd/Datasets/raw/main/PolypsSegmentation.zip
+  local_data_file: artifacts/data_ingestion/data.zip
+  unzip_dir: artifacts/data_ingestion/data
+
+
+data_transformation:
+  root_dir: artifacts/data_transformation
+  data_path: artifacts/data_ingestion/data
+  output_dir: artifacts/data_transformation/PolypDB_YOLO
+  train_images_dir: artifacts/data_transformation/PolypDB_YOLO/train/images
+  val_images_dir: artifacts/data_transformation/PolypDB_YOLO/val/images
+  test_images_dir: artifacts/data_transformation/PolypDB_YOLO/test/images
+  train_labels_dir: artifacts/data_transformation/PolypDB_YOLO/train/labels
+  val_labels_dir: artifacts/data_transformation/PolypDB_YOLO/val/labels
+  test_labels_dir: artifacts/data_transformation/PolypDB_YOLO/test/labels
+  yaml_config_file: artifacts/data_transformation/PolypDB_YOLO/polypdb_seg.yaml
+
+
+
+model_trainer:
+  root_dir: artifacts/model_training
+  model_dir: artifacts/model_training/model
+  trained_model_path: artifacts/model_training/best.pt
+  data_yaml_path: artifacts/data_transformation/PolypDB_YOLO/polypdb_seg.yaml
+
+
+
+model_evaluation:
+  root_dir: artifacts/model_evaluation
+  test_images_dir: artifacts/data_transformation/PolypDB_YOLO/test/images
+  test_labels_dir: artifacts/data_transformation/PolypDB_YOLO/test/labels
+  model_path: artifacts/model_training/best.pt
+  data_yaml_path: artifacts/data_transformation/PolypDB_YOLO/polypdb_seg.yaml
+  metric_file_name: artifacts/model_evaluation/segmentation_metrics.csv

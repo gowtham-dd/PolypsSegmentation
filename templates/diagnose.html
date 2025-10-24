@@ -1,0 +1,281 @@
+{% extends "base.html" %}
+
+{% block title %}Diagnose - Polyp Diagnosis System{% endblock %}
+
+{% block content %}
+<div class="diagnose-container">
+    <div class="diagnose-header">
+        <h1><i class="fas fa-diagnoses"></i> Polyp Diagnosis</h1>
+        <p>Upload medical images or videos for automated polyp detection</p>
+    </div>
+
+    <div class="diagnose-content">
+        <div class="upload-section">
+            <div class="upload-card">
+                <h3><i class="fas fa-upload"></i> Upload File</h3>
+                
+                <form id="uploadForm" enctype="multipart/form-data">
+                    <div class="form-group">
+                        <label for="patient_id">Patient ID *</label>
+                        <input type="text" id="patient_id" name="patient_id" 
+                               value="{{ patient_id }}"
+                               placeholder="Enter patient ID" required>
+                        <small>Enter existing patient ID or create new one</small>
+                    </div>
+                    
+                    <div class="file-upload-area" id="uploadArea">
+                        <i class="fas fa-cloud-upload-alt"></i>
+                        <h4>Drag & Drop or Click to Upload</h4>
+                        <p>Supported formats: JPG, PNG, MP4, AVI, MOV</p>
+                        <input type="file" id="fileInput" name="file" accept="image/*,video/*" hidden>
+                        <button type="button" class="btn btn-outline" onclick="document.getElementById('fileInput').click()">
+                            Choose File
+                        </button>
+                    </div>
+                    
+                    <div id="fileInfo" class="file-info" style="display: none;">
+                        <i class="fas fa-file"></i>
+                        <span id="fileName"></span>
+                        <button type="button" class="btn-remove" onclick="removeFile()">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary btn-process" disabled>
+                        <i class="fas fa-play"></i> Process Diagnosis
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <div class="results-section">
+            <div class="results-card">
+                <h3><i class="fas fa-chart-line"></i> Diagnosis Results</h3>
+                <div id="resultsContent" class="results-content">
+                    <div class="placeholder-message">
+                        <i class="fas fa-microscope"></i>
+                        <p>Upload a file to see diagnosis results</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="loading-overlay" id="loadingOverlay" style="display: none;">
+    <div class="loading-spinner">
+        <i class="fas fa-spinner fa-spin"></i>
+        <p>Processing diagnosis...</p>
+    </div>
+</div>
+
+<script>
+// File upload handling
+let currentFile = null;
+
+document.addEventListener('DOMContentLoaded', function() {
+    const uploadArea = document.getElementById('uploadArea');
+    const fileInput = document.getElementById('fileInput');
+    const uploadForm = document.getElementById('uploadForm');
+
+    uploadArea.addEventListener('click', () => fileInput.click());
+    
+    uploadArea.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        uploadArea.style.backgroundColor = '#f0f8ff';
+    });
+    
+    uploadArea.addEventListener('dragleave', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        uploadArea.style.backgroundColor = '';
+    });
+    
+    uploadArea.addEventListener('drop', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        uploadArea.style.backgroundColor = '';
+        
+        const files = e.dataTransfer.files;
+        if (files.length > 0) {
+            handleFile(files[0]);
+        }
+    });
+
+    fileInput.addEventListener('change', (e) => {
+        if (e.target.files.length > 0) {
+            handleFile(e.target.files[0]);
+        }
+    });
+    
+    uploadForm.addEventListener('submit', handleFormSubmit);
+});
+
+function handleFile(file) {
+    const fileName = document.getElementById('fileName');
+    const fileInfo = document.getElementById('fileInfo');
+    const processBtn = document.querySelector('.btn-process');
+    
+    fileName.textContent = file.name;
+    fileInfo.style.display = 'flex';
+    processBtn.disabled = false;
+    
+    // Store file reference
+    currentFile = file;
+}
+
+function removeFile() {
+    const fileInput = document.getElementById('fileInput');
+    const fileInfo = document.getElementById('fileInfo');
+    const processBtn = document.querySelector('.btn-process');
+    
+    fileInput.value = '';
+    fileInfo.style.display = 'none';
+    processBtn.disabled = true;
+    currentFile = null;
+}
+
+async function handleFormSubmit(e) {
+    e.preventDefault();
+    
+    if (!currentFile) {
+        alert('Please select a file first');
+        return;
+    }
+    
+    const formData = new FormData();
+    formData.append('file', currentFile);
+    formData.append('patient_id', document.getElementById('patient_id').value);
+    
+    const loadingOverlay = document.getElementById('loadingOverlay');
+    const processBtn = document.querySelector('.btn-process');
+    
+    loadingOverlay.style.display = 'flex';
+    processBtn.disabled = true;
+    
+    try {
+        const response = await fetch('/diagnose', {
+            method: 'POST',
+            body: formData
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            displayDiagnosisResults(result);
+            // Reset form after successful upload
+            removeFile();
+        } else {
+            alert('Error: ' + result.error);
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        alert('An error occurred while processing the file');
+    } finally {
+        loadingOverlay.style.display = 'none';
+        processBtn.disabled = false;
+    }
+}
+
+function displayDiagnosisResults(result) {
+    const resultsContent = document.getElementById('resultsContent');
+    
+    resultsContent.innerHTML = `
+        <div class="diagnosis-success">
+            <div class="success-header">
+                <i class="fas fa-check-circle"></i>
+                <h3>Diagnosis Complete</h3>
+            </div>
+            <div class="diagnosis-stats">
+                <div class="stat">
+                    <label>Confidence:</label>
+                    <span class="confidence-value">${(result.confidence * 100).toFixed(1)}%</span>
+                </div>
+                <div class="stat">
+                    <label>Polyps Detected:</label>
+                    <span class="polyp-count">${result.polyp_count}</span>
+                </div>
+                <div class="stat">
+                    <label>File Type:</label>
+                    <span class="file-type">${result.type}</span>
+                </div>
+            </div>
+            <div class="result-image">
+                <h4>Detection Result:</h4>
+                <img src="data:image/jpeg;base64,${result.result_image}" alt="Diagnosis Result" style="max-width: 100%; border-radius: 8px;">
+            </div>
+        </div>
+    `;
+}
+</script>
+
+<style>
+.diagnosis-success {
+    background: #f8fff8;
+    border: 1px solid #4CAF50;
+    border-radius: 8px;
+    padding: 20px;
+}
+
+.success-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 15px;
+}
+
+.success-header i {
+    color: #4CAF50;
+    font-size: 24px;
+}
+
+.success-header h3 {
+    margin: 0;
+    color: #2E7D32;
+}
+
+.diagnosis-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 15px;
+    margin-bottom: 20px;
+}
+
+.stat {
+    background: white;
+    padding: 15px;
+    border-radius: 6px;
+    border: 1px solid #e0e0e0;
+}
+
+.stat label {
+    display: block;
+    font-weight: bold;
+    margin-bottom: 5px;
+    color: #666;
+}
+
+.confidence-value {
+    color: #4CAF50;
+    font-weight: bold;
+    font-size: 18px;
+}
+
+.polyp-count {
+    color: #2196F3;
+    font-weight: bold;
+    font-size: 18px;
+}
+
+.file-type {
+    color: #FF9800;
+    font-weight: bold;
+}
+
+.result-image h4 {
+    margin-bottom: 10px;
+    color: #333;
+}
+</style>
+{% endblock %}

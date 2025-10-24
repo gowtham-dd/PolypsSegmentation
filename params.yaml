@@ -1,0 +1,35 @@
+data_transformation:
+  train_ratio: 0.7
+  val_ratio: 0.2
+  test_ratio: 0.1
+  random_state: 42
+  min_contour_area: 100
+
+
+YOLO:
+  model_name: "yolov8s"
+  epochs: 50
+  imgsz: 640
+  batch: 16
+  device: "0"
+  patience: 15
+  lr0: 0.01
+  weight_decay: 0.0005
+  warmup_epochs: 3
+  box: 7.5
+  cls: 0.5
+  dfl: 1.5
+  degrees: 10.0
+  translate: 0.1
+  scale: 0.5
+  shear: 2.0
+  flipud: 0.0
+  fliplr: 0.5
+  mosaic: 1.0
+  mixup: 0.0
+
+
+
+model_evaluation:
+  confidence_threshold: 0.5
+  iou_threshold: 0.5
